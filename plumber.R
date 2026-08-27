@@ -57,14 +57,52 @@ ms_preview_caller <- function(req) {
   nzchar(want) && identical(want, got)
 }
 
+# The registry is read DIRECTLY here (jsonlite over HTTPS, 5-minute memo) rather
+# than through msens::atlas_*(). This image's msens is pinned old on purpose --
+# the report render is written against it -- and calling registry helpers it does
+# not export made every /report 400, public ones included. A check that depends
+# on a package version this container is not obliged to have is a check that
+# breaks the endpoint it was meant to protect.
+.ms_reg <- new.env(parent = emptyenv())
+ms_versions <- function(ttl = 300) {
+  now <- as.numeric(Sys.time())
+  if (!is.null(.ms_reg$at) && now - .ms_reg$at < ttl) return(.ms_reg$d)
+  url <- Sys.getenv("MSENS_VERSIONS_URL",
+    "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/versions.json")
+  d <- tryCatch(jsonlite::fromJSON(url)$versions, error = function(e) NULL)
+  if (is.null(d) || !is.data.frame(d) || !nrow(d)) return(NULL)
+  # `access` may be absent in an older registry: derive it the way msens does,
+  # FAIL CLOSED (a pre-release is restricted unless the registry says otherwise)
+  if (!"access" %in% names(d)) d$access <- NA_character_
+  d$access <- as.character(d$access)
+  miss <- is.na(d$access) | !nzchar(d$access)
+  d$access[miss] <- ifelse(d$status[miss] == "prerelease", "restricted", "public")
+  .ms_reg$d <- d; .ms_reg$at <- now
+  d
+}
+
 # resolve `ver` and decide whether this caller may have it; returns the resolved
-# version, or NULL after setting the response status (400 unknown / 403 gated)
+# version, or NULL after setting the response status (400 unknown / 403 gated).
+# If the registry itself is unreachable, the version is passed through unchanged:
+# this endpoint answered every version for years, and a transient S3 blip must
+# not take reporting down -- the restricted release is still unreachable in the
+# apps, which resolve their own version through msens.
 ms_gate_ver <- function(ver, req, res) {
-  v <- tryCatch(msens::atlas_resolve_ver(ver), error = function(e) NULL)
-  if (is.null(v)) { res$status <- 400; return(NULL) }
-  acc <- tryCatch(msens::atlas_ver_access(v), error = function(e) "public")
-  if (identical(acc, "restricted") && !ms_preview_caller(req)) { res$status <- 403; return(NULL) }
-  v
+  d <- ms_versions()
+  if (is.null(d)) return(ver)
+  if (is.null(ver) || !nzchar(ver) || identical(ver, "latest")) {
+    lt <- tryCatch(trimws(readLines(Sys.getenv("MSENS_LATEST_URL",
+      "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/latest.txt"),
+      warn = FALSE)[1]), error = function(e) NULL)
+    if (is.null(lt) || !nzchar(lt)) { res$status <- 400; return(NULL) }
+    ver <- lt
+  }
+  i <- match(ver, d$ver)
+  if (is.na(i)) { res$status <- 400; return(NULL) }
+  if (identical(d$access[i], "restricted") && !ms_preview_caller(req)) {
+    res$status <- 403; return(NULL)
+  }
+  ver
 }
 
 #* @filter cors
