@@ -68,13 +68,10 @@ api_base   <- params$api_base
 # arrives as a vector -- `if (nzchar(q))` on it is an error, and that is exactly
 # how this broke every report render until it was caught.
 app_link <- function(app, query = "") {
-  q <- sub("^[?&]", "", query)
-  if (identical(params$access, "restricted"))
-    sprintf("https://preview.marinesensitivity.org/%s/%s/%s", params$ver, app,
-            ifelse(nzchar(q), paste0("?", q), ""))
-  else
-    sprintf("https://app.marinesensitivity.org/%s/?ver=%s%s", app, params$ver,
-            ifelse(nzchar(q), paste0("&", q), ""))
+  q    <- sub("^[?&]", "", query)
+  base <- if (identical(params$access, "restricted"))
+    "https://preview.marinesensitivity.org" else "https://app.marinesensitivity.org"
+  sprintf("%s/%s/%s/%s", base, params$ver, app, ifelse(nzchar(q), paste0("?", q), ""))
 }
 # `mapsp_base` stays the override; the child appends "/?<id>=<value>"
 mapsp_base <- if (!is.null(params$mapsp_base) && nzchar(params$mapsp_base))
