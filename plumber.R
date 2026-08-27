@@ -34,6 +34,39 @@ OBIS_DUCKDB <- Sys.getenv("MSENS_OBIS_DUCKDB", "/share/data/obis/obis_h3.duckdb"
 
 #* @apiTitle MarineSensitivity Custom API
 
+# ---- the pre-release review gate ------------------------------------------
+#
+# A RESTRICTED release (`access` in versions.json) is a pre-release under review
+# by SDM providers and BOEM/NOAA colleagues, served only through the signed-in
+# preview host. Its DATA stays public on S3 by design (the gate is
+# presentation-only), so the data endpoints here are deliberately NOT gated:
+# anyone can read the same numbers straight from the published Parquet, and
+# pretending otherwise would be security theatre.
+#
+# `/report` is different in kind. It renders a titled, citable PDF/HTML report
+# of a release -- exactly the artifact that must not circulate before review --
+# so it refuses a restricted version unless the caller proves it is the preview
+# app: a shared secret in `X-MS-Preview-Token`, held only by the PREVIEW Shiny
+# instance (MSENS_PREVIEW_TOKEN, server .env -> both containers). The check
+# fails CLOSED: with no secret configured, restricted versions are refused.
+`%||%` <- function(x, y) if (is.null(x)) y else x
+
+ms_preview_caller <- function(req) {
+  want <- Sys.getenv("MSENS_PREVIEW_TOKEN", "")
+  got  <- tryCatch(req$HTTP_X_MS_PREVIEW_TOKEN %||% "", error = function(e) "")
+  nzchar(want) && identical(want, got)
+}
+
+# resolve `ver` and decide whether this caller may have it; returns the resolved
+# version, or NULL after setting the response status (400 unknown / 403 gated)
+ms_gate_ver <- function(ver, req, res) {
+  v <- tryCatch(msens::atlas_resolve_ver(ver), error = function(e) NULL)
+  if (is.null(v)) { res$status <- 400; return(NULL) }
+  acc <- tryCatch(msens::atlas_ver_access(v), error = function(e) "public")
+  if (identical(acc, "restricted") && !ms_preview_caller(req)) { res$status <- 403; return(NULL) }
+  v
+}
+
 #* @filter cors
 cors <- function(res) {
   res$setHeader("Access-Control-Allow-Origin", "*")
@@ -288,6 +321,14 @@ function(req, res) {
     res$status <- 400
     return(list(error = "areas must be a non-empty list"))
   }
+  # a restricted (under-review) release is reportable only by the preview app
+  gated <- ms_gate_ver(ver, req, res)
+  if (is.null(gated))
+    return(list(error = if (identical(res$status, 403)) glue(
+      "version '{ver}' is a pre-release under review; reports of it are generated only from ",
+      "the signed-in preview host (preview.marinesensitivity.org)")
+      else glue("unknown data version: {ver}")))
+  ver <- gated
 
   areas_json <- jsonlite::toJSON(areas, auto_unbox = TRUE)
   ext   <- c(html = "html", pdf = "pdf", docx = "docx")[[format]]
