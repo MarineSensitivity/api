@@ -9,6 +9,7 @@ params:
   format:     "html"
   api_base:   "https://api.marinesensitivity.org"
   mapsp_base: ""
+  access:     "public"
 format:
   html:
     toc: true
@@ -55,10 +56,26 @@ api_base   <- params$api_base
 # v8 = /species_v8 with ?mdl_key=<string>, v7 = /species with ?mdl_seq=<int>.
 # (The old default pointed at shiny.marinesensitivity.org/mapsp, a host the apps
 # moved off of, so every species link in a report 404'd.)
+# WHERE THIS REPORT'S LINKS POINT. `/species_v8` and `/mapgl` are retired
+# spellings kept alive only by 301s -- and for a RESTRICTED release they are
+# worse than dead: the public host refuses that version and silently serves the
+# promoted one instead, so a v8 report would link readers to v7 data under a v8
+# heading. So links carry the version explicitly: `?ver=` on the public host,
+# and the URL PATH on the signed-in preview host, where a restricted release
+# lives. An explicit `mapsp_base` param still wins (it is how a caller overrides
+# the host entirely).
+app_link <- function(app, query = "") {
+  q <- sub("^[?&]", "", query)
+  if (identical(params$access, "restricted"))
+    sprintf("https://preview.marinesensitivity.org/%s/%s/%s", params$ver, app,
+            if (nzchar(q)) paste0("?", q) else "")
+  else
+    sprintf("https://app.marinesensitivity.org/%s/?ver=%s%s", app, params$ver,
+            if (nzchar(q)) paste0("&", q) else "")
+}
+# `mapsp_base` stays the override; the child appends "/?<id>=<value>"
 mapsp_base <- if (!is.null(params$mapsp_base) && nzchar(params$mapsp_base))
-  params$mapsp_base else
-  sprintf("https://app.marinesensitivity.org/species%s",
-          if (identical(params$ver, "v8")) "_v8" else "")
+  params$mapsp_base else NULL
 
 areas <- jsonlite::fromJSON(params$areas_json, simplifyVector = FALSE)
 if (length(areas) == 0) {
@@ -167,7 +184,7 @@ emit_table <- function(df, caption, align = NULL) {
 }
 ```
 
-This report was generated via input parameters submitted by the app at [app.marinesensitivity.org/mapgl](https://app.marinesensitivity.org/mapgl). For more information about this project please visit [MarineSensitivity.org](https://MarineSensitivity.org), where you can find the latest documentation, apps and log of changes.
+This report was generated via input parameters submitted by the [Scores app](`r app_link("scores")`). For more information about this project please visit [MarineSensitivity.org](https://MarineSensitivity.org), where you can find the latest documentation, apps and log of changes.
 
 ::: {.callout-note collapse="true"}
 ## Parameters

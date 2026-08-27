@@ -415,7 +415,12 @@ function(req, res) {
           ver        = ver,
           format     = format,
           api_base   = api_base,
-          mapsp_base = mapsp_base)),
+          mapsp_base = mapsp_base,
+          # the report's own links depend on it: a restricted release is only
+          # reachable on the signed-in preview host
+          access     = tryCatch({
+            d <- ms_versions(); i <- match(ver, d$ver)
+            if (is.na(i)) "public" else d$access[i] }, error = function(e) "public"))),
       error = function(e) {
         res$status <<- 500
         stop(glue("quarto_render failed: {conditionMessage(e)}"))

@@ -108,11 +108,17 @@ if (nrow(d) == 0) {
       # the species app's deep-link parameter is version-specific: v8 takes
       # ?mdl_key=<string> (e.g. "ms_merge|BOTW:22694927", so URL-encode the `|`
       # and `:`), v7 takes ?mdl_seq=<int>.
+      # `>= v8` rather than `== v8`: mdl_key is the public model id from v8 ON,
+      # so a v9 report must not fall back to the v1-v7 mdl_seq spelling.
       Common     = if (is_html) sprintf(
-        '<a href="%s/?%s=%s" target="_blank">%s</a>',
-        mapsp_base,
-        if (identical(ver, "v8")) "mdl_key" else "mdl_seq",
-        vapply(mdl_key, utils::URLencode, character(1), reserved = TRUE),
+        '<a href="%s" target="_blank">%s</a>',
+        {
+          id_field <- if (suppressWarnings(as.integer(sub("^v([0-9]+).*$", "\\1", ver))) >= 8)
+            "mdl_key" else "mdl_seq"
+          ids <- vapply(mdl_key, utils::URLencode, character(1), reserved = TRUE)
+          if (!is.null(mapsp_base)) sprintf("%s/?%s=%s", mapsp_base, id_field, ids)
+          else app_link("species", sprintf("%s=%s", id_field, ids))
+        },
         sp_common) else sp_common,
       Scientific = sp_scientific,
       `ER code`  = er_code,
