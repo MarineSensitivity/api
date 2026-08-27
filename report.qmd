@@ -64,14 +64,17 @@ api_base   <- params$api_base
 # and the URL PATH on the signed-in preview host, where a restricted release
 # lives. An explicit `mapsp_base` param still wins (it is how a caller overrides
 # the host entirely).
+# VECTORISED: the species table builds every row's link in one call, so `query`
+# arrives as a vector -- `if (nzchar(q))` on it is an error, and that is exactly
+# how this broke every report render until it was caught.
 app_link <- function(app, query = "") {
   q <- sub("^[?&]", "", query)
   if (identical(params$access, "restricted"))
     sprintf("https://preview.marinesensitivity.org/%s/%s/%s", params$ver, app,
-            if (nzchar(q)) paste0("?", q) else "")
+            ifelse(nzchar(q), paste0("?", q), ""))
   else
     sprintf("https://app.marinesensitivity.org/%s/?ver=%s%s", app, params$ver,
-            if (nzchar(q)) paste0("&", q) else "")
+            ifelse(nzchar(q), paste0("&", q), ""))
 }
 # `mapsp_base` stays the override; the child appends "/?<id>=<value>"
 mapsp_base <- if (!is.null(params$mapsp_base) && nzchar(params$mapsp_base))
