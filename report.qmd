@@ -90,9 +90,23 @@ dir_data <- switch(
   Sys.info()[["sysname"]],
   "Darwin" = "~/My Drive/projects/msens/data",
   "Linux"  = "/share/data")
-pra_gpkg <- file.path(
-  dir_data, "derived", params$ver,
-  paste0("ply_programareas_2026_", params$ver, ".gpkg"))
+# Program Area GEOMETRY is a property of the zone-set VINTAGE (programarea_2026-01), not of a
+# data release: it is byte-identical from v2 to v8 (verified 2026-09-21: same 20 keys, same
+# geometries as `derived/v2/ply_programareas_2026.gpkg`, the zone set's own source in
+# workflows/data/zone_sets.csv). Requiring a per-release copy meant a release whose pipeline
+# never wrote one could not be reported on at all: every v9 Program-Area report died with
+# "Cannot open .../derived/v9/ply_programareas_2026_v9.gpkg" -- a 500 for a file that would
+# have been a copy. The per-release file is still preferred when it exists (it also carries
+# that release's metric columns); otherwise the canonical vintage geometry is used. Only
+# `programarea_key` + geometry are read here.
+pra_gpkg_path <- function(ver, dir_data = "/share/data") {
+  f_ver <- file.path(dir_data, "derived", ver, paste0("ply_programareas_2026_", ver, ".gpkg"))
+  f_can <- file.path(dir_data, "derived", "v2", "ply_programareas_2026.gpkg")
+  if (file.exists(f_ver)) return(f_ver)
+  if (file.exists(f_can)) return(f_can)
+  stop("no Program Area geometry found: neither ", f_ver, " nor ", f_can)
+}
+pra_gpkg <- pra_gpkg_path(params$ver, path.expand(dir_data))
 ply_pra <- if (any(purrr::map_chr(areas, "kind") == "pra")) {
   sf::st_read(pra_gpkg, quiet = TRUE)
 }

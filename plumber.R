@@ -51,6 +51,23 @@ OBIS_DUCKDB <- Sys.getenv("MSENS_OBIS_DUCKDB", "/share/data/obis/obis_h3.duckdb"
 # fails CLOSED: with no secret configured, restricted versions are refused.
 `%||%` <- function(x, y) if (is.null(x)) y else x
 
+# Program Area GEOMETRY is a property of the zone-set VINTAGE (programarea_2026-01), not of a
+# data release: it is byte-identical from v2 to v8 (verified 2026-09-21: same 20 keys, same
+# geometries as `derived/v2/ply_programareas_2026.gpkg`, the zone set's own source in
+# workflows/data/zone_sets.csv). Requiring a per-release copy meant a release whose pipeline
+# never wrote one could not be reported on at all: every v9 Program-Area report died with
+# "Cannot open .../derived/v9/ply_programareas_2026_v9.gpkg" -- a 500 for a file that would
+# have been a copy. The per-release file is still preferred when it exists (it also carries
+# that release's metric columns); otherwise the canonical vintage geometry is used. Only
+# `programarea_key` + geometry are read here.
+pra_gpkg_path <- function(ver, dir_data = "/share/data") {
+  f_ver <- file.path(dir_data, "derived", ver, paste0("ply_programareas_2026_", ver, ".gpkg"))
+  f_can <- file.path(dir_data, "derived", "v2", "ply_programareas_2026.gpkg")
+  if (file.exists(f_ver)) return(f_ver)
+  if (file.exists(f_can)) return(f_can)
+  stop("no Program Area geometry found: neither ", f_ver, " nor ", f_can)
+}
+
 ms_preview_caller <- function(req) {
   want <- Sys.getenv("MSENS_PREVIEW_TOKEN", "")
   got  <- tryCatch(req$HTTP_X_MS_PREVIEW_TOKEN %||% "", error = function(e) "")
@@ -472,9 +489,7 @@ function(req, res, ver = "v6", kind = "", value = "", label = "") {
           Sys.info()[["sysname"]],
           "Darwin" = "~/My Drive/projects/msens/data",
           "Linux"  = "/share/data")
-        gpkg <- file.path(
-          dir_data, "derived", ver,
-          paste0("ply_programareas_2026_", ver, ".gpkg"))
+        gpkg <- pra_gpkg_path(ver, path.expand(dir_data))
         sf::st_read(gpkg, quiet = TRUE) |>
           dplyr::filter(.data$programarea_key == !!value) |>
           sf::st_geometry() |>
