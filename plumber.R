@@ -85,7 +85,7 @@ ms_versions <- function(ttl = 300) {
   now <- as.numeric(Sys.time())
   if (!is.null(.ms_reg$at) && now - .ms_reg$at < ttl) return(.ms_reg$d)
   url <- Sys.getenv("MSENS_VERSIONS_URL",
-    "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/versions.json")
+    "https://storage.oceanmetrics.io/marine-atlas/versions.json")
   d <- tryCatch(jsonlite::fromJSON(url)$versions, error = function(e) NULL)
   if (is.null(d) || !is.data.frame(d) || !nrow(d)) return(NULL)
   # `access` may be absent in an older registry: derive it the way msens does,
@@ -109,7 +109,7 @@ ms_gate_ver <- function(ver, req, res) {
   if (is.null(d)) return(ver)
   if (is.null(ver) || !nzchar(ver) || identical(ver, "latest")) {
     lt <- tryCatch(trimws(readLines(Sys.getenv("MSENS_LATEST_URL",
-      "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/marine-atlas/latest.txt"),
+      "https://storage.oceanmetrics.io/marine-atlas/latest.txt"),
       warn = FALSE)[1]), error = function(e) NULL)
     if (is.null(lt) || !nzchar(lt)) { res$status <- 400; return(NULL) }
     ver <- lt
